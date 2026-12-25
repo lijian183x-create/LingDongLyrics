@@ -78,7 +78,11 @@ jobs:
           rm -rf Payload LingDongLyrics.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          find Payload -name "_CodeSignature" -type d -exec rm -rf {} + || true
+          echo "=== Ad-hoc signing with App Group entitlements for SideStore/AltStore ==="
+          codesign --force --sign - --entitlements LingDongLyricsWidget/LingDongLyricsWidget.entitlements "Payload/LingDongLyrics.app/PlugIns/LingDongLyricsWidget.appex"
+          codesign --force --sign - --entitlements LingDongLyrics/LingDongLyrics.entitlements "Payload/LingDongLyrics.app"
+          codesign -d --entitlements - "Payload/LingDongLyrics.app"
+          codesign -d --entitlements - "Payload/LingDongLyrics.app/PlugIns/LingDongLyricsWidget.appex"
           zip -qry LingDongLyrics.ipa Payload
           ls -lh LingDongLyrics.ipa
 
