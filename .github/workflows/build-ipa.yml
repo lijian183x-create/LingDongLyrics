@@ -1,0 +1,77 @@
+name: Build Unsigned iOS IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Xcode version
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned iOS arm64 app + Widget extension
+        run: |
+          xcodebuild clean build \
+            -project LingDongLyrics.xcodeproj \
+            -scheme LingDongLyrics \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER=""
+
+      - name: Package SideStore-compatible unsigned IPA
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/LingDongLyrics.app"
+          test -d "$APP_PATH"
+          echo "=== Verifying embedded Widget Extension ==="
+          ls -la "$APP_PATH/PlugIns/"
+          rm -rf Payload LingDongLyrics.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          # Remove any stale code signature folders so SideStore resigns cleanly
+          find Payload -name "_CodeSignature" -type d -exec rm -rf {} + || true
+          zip -qry LingDongLyrics.ipa Payload
+          ls -lh LingDongLyrics.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LingDongLyrics-unsigned-ipa
+          path: LingDongLyrics.ipa
+          retention-days: 30
+
+      - name: Publish GitHub Release for direct iPhone download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: 灵动歌词 v1.0.${{ github.run_number }} (SideStore 未签名 IPA)
+          body: |
+            ### 安装说明（手机端直接操作，无需电脑）
+            1. 在 iPhone Safari 点击下方 `LingDongLyrics.ipa` 下载
+            2. 打开 **SideStore** → 左上角 `+` → 选择刚下载的 `LingDongLyrics.ipa`
+            3. 弹窗询问是否移除 App Extensions 时，务必选择 **保留扩展（Keep Extensions）** 以支持灵动岛实时活动与桌面黑胶小组件
+            4. 打开「灵动歌词」→ 右上角「设置」→ 粘贴你的 Spotify Premium Client ID → 授权登录即可！
+          files: LingDongLyrics.ipa
