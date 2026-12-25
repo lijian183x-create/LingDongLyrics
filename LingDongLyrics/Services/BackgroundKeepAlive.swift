@@ -91,6 +91,6 @@ final class BackgroundKeepAlive: NSObject {
 private extension Data {
     mutating func append<T: FixedWidthInteger>(littleEndian value: T) {
         var le = value.littleEndian
-        withUnsafeBytes(of: &le) { append(contentsOf: $0) }
+        Swift.withUnsafeBytes(of: &le) { append(contentsOf: $0) }
     }
 }
