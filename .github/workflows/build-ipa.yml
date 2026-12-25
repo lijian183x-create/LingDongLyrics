@@ -23,30 +23,41 @@ permissions:
 jobs:
   build-ipa:
     runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check Xcode version
+      - name: Inspect environment
         run: |
-          xcodebuild -version
-          xcodebuild -showsdks
+          sw_vers
+          uname -m
+          xcode-select -p
+          ls -d /Applications/Xcode*.app || true
+          which xcodegen || true
 
       - name: Install XcodeGen
-        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 brew install xcodegen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 brew install xcodegen
+          fi
+          xcodegen --version
 
       - name: Generate Xcode project
         run: xcodegen generate
 
       - name: Build unsigned iOS arm64 app + Widget extension
+        timeout-minutes: 10
         run: |
-          xcodebuild clean build \
+          xcodebuild build \
             -project LingDongLyrics.xcodeproj \
             -scheme LingDongLyrics \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
+            -disableAutomaticPackageResolution \
+            -skipPackagePluginValidation \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -63,7 +74,6 @@ jobs:
           rm -rf Payload LingDongLyrics.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          # Remove any stale code signature folders so SideStore resigns cleanly
           find Payload -name "_CodeSignature" -type d -exec rm -rf {} + || true
           zip -qry LingDongLyrics.ipa Payload
           ls -lh LingDongLyrics.ipa
